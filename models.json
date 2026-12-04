@@ -27,7 +27,7 @@
             "text",
             "image"
           ],
-          "contextWindow": 524288,
+          "contextWindow": 1048576,
           "maxTokens": 32000,
           "thinkingLevelMap": {
             "off": "off",

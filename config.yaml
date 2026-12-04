@@ -809,7 +809,8 @@ models:
 
   # mari hotkey N — Qwen4-35B-A3B on Strata (PR #7774 q4_lite build,
   # engine + tools at /workspace/models/runtimes/strata, artifacts in
-  # .../strata-work). Unsloth UD-Q4_K_M, 524288 context (2026-12-04: 512K verified,
+  # .../strata-work). Unsloth UD-Q4_K_M, 1048576 context (native max; 512K and 1M both
+  # verified 2026-12-04, 10240 slots held throughout),
   # expert cache still 10240 slots, ~5 GB VRAM free), int8 KV with 4096
   # resident (rest streams from RAM), MTP drafter (--spec 2 --spec-min-p 0.5),
   # PLE table pinned in RAM (~10.7 GB). Validated recipe: docs/QWEN4_35B_AGENT_GUIDE.md
@@ -820,7 +821,7 @@ models:
   qwen4-35b-a3b-strata:
     server_bin: /workspace/tmp/strata/terminal/.venv/bin/strata-serve
     server_process: strata-serve
-    context_window: 524288
+    context_window: 1048576
     artifact: ~/.config/inference/strata-q4-serve.py
     args:
       - [--config, /workspace/models/runtimes/strata-work/strata-qwen4-35b.json]
