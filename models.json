@@ -181,6 +181,47 @@
           }
         }
       ]
+    },
+    "subq": {
+      "baseUrl": "https://api.subq.ai/v1",
+      "api": "openai-responses",
+      "models": [
+        {
+          "id": "subq-savant-1.4",
+          "name": "Savant",
+          "contextWindow": 4000000,
+          "reasoning": true,
+          "input": [
+            "text"
+          ]
+        }
+      ],
+      "apiKey": "$SUBQ_API_KEY"
+    },
+    "openrouter-deepseek": {
+      "name": "OpenRouter (DeepSeek)",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "compat": {
+        "openRouterRouting": {
+          "only": [
+            "alibaba"
+          ],
+          "allow_fallbacks": false
+        }
+      },
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "name": "DeepSeek v4.1 flash",
+          "contextWindow": 1000000,
+          "reasoning": true,
+          "input": [
+            "text"
+          ]
+        }
+      ],
+      "apiKey": "$OPENROUTER_API_KEY"
     }
   }
 }

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Adapter so inference.mjs can launch ingine-serve (cf. strata-serve.py).
+#
+# inference.mjs builds non-llama backends as:
+#   <server_bin> <artifact> --model-id <alias> [args...]
+# (see the `qwen3.6-35b-a3b-ninfer` profile). ingine-serve instead wants:
+#   ingine-serve --engine --model-dir <dir> --model-id <alias> [args...]
+# so this maps the positional artifact to --model-dir and forwards
+# --model-id plus the profile args unchanged (later flags win).
+#
+# No --ablation is passed: this serves the ORIGINAL (non-abliterated)
+# Inkling-2-Mini checkpoint as `inkling-2-mini` (or whatever --model-id the
+# launcher asks for, e.g. `default` on the :1234 slot). exec keeps the
+# process named `ingine-serve` for pgrep/kill.
+set -euo pipefail
+SERVER=/workspace/models/runtimes/ingine/native/build/apps/serve/ingine-serve
+ARTIFACT="$1"; shift
+exec "$SERVER" --engine --model-dir "$ARTIFACT" "$@"

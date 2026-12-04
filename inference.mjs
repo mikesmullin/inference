@@ -43,7 +43,7 @@
 //      SIGTERM/SIGINT/SIGHUP/SIGKILL or a clean exit. inference.mjs waits
 //      for /health then returns; the monitor keeps running.
 
-import { processSlot } from "./process-slots.mjs";
+import { processSlot, isVoiceSidecarArgv } from "./process-slots.mjs";
 import { launchGroupedView } from "./zellij-panes.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, unlinkSync, openSync, closeSync } from "node:fs";
@@ -98,12 +98,52 @@ function slotPort(slot) {
   return slot === "vision" ? 1246 : slot === "ocr" ? 1239 : slot === "systemone" ? 1237 : 1234;
 }
 
+// The presence-voice systemd unit (`presence-voice.service`) runs its own
+// `llama-server` sidecar for Qwen3-TTS on :8081 (see
+// /workspace/voice/src/engines/qwen_server.zig). It shares our process name
+// (`llama-server`) but is owned by another project — `kill` / `kill-all` must
+// never test for it or signal it. Detection is layered so a single rename
+// does not reintroduce the kill:
+//   1. cmdline markers (:8081, --tts-lang, qwen3-tts weights) via isVoiceSidecarArgv,
+//   2. systemd cgroup membership (presence-voice.service),
+//   3. ancestor chain (child of `voice serve`).
+// Zombies (empty cmdline, e.g. the unreaped sidecar child) are also excluded:
+// they cannot be killed and would wedge stopLlama in its wait + SIGKILL loop.
+function isPresenceVoiceProcess(pid, argv) {
+  try {
+    if (Array.isArray(argv) && isVoiceSidecarArgv(argv)) return true;
+  } catch { /* fall through to cgroup/ancestry checks */ }
+  try {
+    const cgroup = readFileSync(`/proc/${pid}/cgroup`, "utf8");
+    if (cgroup.includes("presence-voice.service")) return true;
+  } catch { /* exited during inspection */ }
+  try {
+    let cur = Number(pid);
+    for (let i = 0; i < 16; i++) {
+      const stat = readFileSync(`/proc/${cur}/stat`, "utf8");
+      const m = stat.match(/^\d+ \(.*\) \w (\d+)/);
+      if (!m) break;
+      const ppid = Number(m[1]);
+      if (!ppid || ppid <= 1) break;
+      try {
+        const pcomm = readFileSync(`/proc/${ppid}/comm`, "utf8").trim();
+        const pcmd = readFileSync(`/proc/${ppid}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
+        if (pcomm === "voice" && pcmd.includes("serve")) return true;
+        if (pcomm === "voice") return true;
+        cur = ppid;
+      } catch { break; } // ancestor exited during inspection
+    }
+  } catch { /* exited during inspection */ }
+  return false;
+}
+
 function pidsOfServer(slot) {
   // Generic llama-server processes can belong to either :1234 or :1237.
   // Classify by actual argv so stopping text does not kill a resident H2O model.
+  // presence-voice's :8081 sidecar is filtered out (see isPresenceVoiceProcess).
   const candidates=new Set();
   for(const args of [
-    ["-x","(llama-server|ninfer-serve|strata-serve|h2o-serve|vllm|laya-serve|paddle-ocr|tf-serve|tf-serve-129|fireworks-serve)"],
+    ["-x","(llama-server|ninfer-serve|strata-serve|h2o-serve|vllm|laya-serve|paddle-ocr|tf-serve|tf-serve-129|fireworks-serve|sglang-serve)"],
     ["-f","h2o_lightning_shim"],
   ]) {
     const r=spawnSync("pgrep",args,{encoding:"utf8"});
@@ -114,6 +154,8 @@ function pidsOfServer(slot) {
     try {
       const comm=readFileSync(`/proc/${pid}/comm`,"utf8").trim();
       const argv=readFileSync(`/proc/${pid}/cmdline`,"utf8").split("\0").filter(Boolean);
+      if(!argv.length)return false; // zombie — no cmdline to classify, never ours
+      if(isPresenceVoiceProcess(pid,argv))return false;
       const actual=processSlot(comm,argv);
       return actual!==null&&(!slot||actual===slot);
     } catch { return false; } // exited during inspection
@@ -227,10 +269,25 @@ async function killServer(cfg, slot) {
 async function stopLlama(cfg, { verbose = false, slot = "llm" } = {}) {
   const lock = readLock(cfg, slot);
   const label = cfg.models?.[lock?.profile]?.server_process ?? (slot === "ocr" ? "paddle-ocr" : slot === "systemone" ? "h2o-serve" : "llama-server");
-  const monitorPid = pidAlive(lock?.monitorPid) ? Number(lock.monitorPid) : null;
+  // A stale lock can point at a recycled PID that now belongs to
+  // presence-voice's sidecar — never adopt or signal such a PID.
+  let monitorPid = pidAlive(lock?.monitorPid) ? Number(lock.monitorPid) : null;
+  if (monitorPid) {
+    try {
+      const margv = readFileSync(`/proc/${monitorPid}/cmdline`, "utf8").split("\0").filter(Boolean);
+      if (!margv.length || isPresenceVoiceProcess(monitorPid, margv)) monitorPid = null;
+    } catch { monitorPid = null; } // exited during inspection — treat as dead
+  }
   const serverPids = pidsOfServer(slot);
   if (pidAlive(lock?.pid) && !serverPids.includes(Number(lock.pid))) {
-    serverPids.push(Number(lock.pid));
+    try {
+      const largv = readFileSync(`/proc/${Number(lock.pid)}/cmdline`, "utf8").split("\0").filter(Boolean);
+      if (largv.length && !isPresenceVoiceProcess(Number(lock.pid), largv)) {
+        serverPids.push(Number(lock.pid));
+      } else if (verbose) {
+        console.log(`ignoring lock pid ${lock.pid} (presence-voice sidecar or zombie — not ours)`);
+      }
+    } catch { /* exited during inspection — ignore */ }
   }
 
   if (!monitorPid && !serverPids.length) {

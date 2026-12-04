@@ -301,6 +301,85 @@ models:
       - [--port, 1234]
       - --fit-max-tokens
 
+  # mari hotkey I (uppercase) — Inkling 2 Mini (OFFICIAL, non-abliterated
+  # checkpoint) on ingine, satellitedown's custom sm_120a CUDA engine for one
+  # RTX 5090 (https://github.com/satellitedown/inkling-2-mini-abliterated-ingine).
+  # Reported: ~500 tok/s agent replay with DSpark (487 chat / 554 code /
+  # 501 agent at temp 1; 501-561 greedy), 6.2-10.9k tok/s prefill, 262144 ctx.
+  # Model files are the pinned satellitedown revision's ORIGINAL weights
+  # (model-00001 + mtp.safetensors, unchanged from thinkingmachines) in
+  # /workspace/models/Inkling-2-Mini-ingine/ — the 1.8 MB ablation file sits
+  # unused: bin/ingine-serve passes no --ablation, so ingine serves the
+  # original model. Runtime built from /workspace/models/runtimes/ingine
+  # (manual `release` preset vs system CUDA 13.4; repo's scripts/ingine +
+  # 8003/abliterated flow untouched). bin/ingine-serve maps inference.mjs's
+  # ninfer-style `<bin> <artifact> --model-id <alias>` to ingine-serve's
+  # `--engine --model-dir` (cf. strata-serve.py); --model-id default keeps
+  # the :1234 `default` contract. Needs the GPU free (~24.4 GiB at start).
+  inkling-2-mini-ingine:
+    server_bin: ~/.config/inference/bin/ingine-serve
+    server_process: ingine-serve
+    context_window: 262144
+    artifact: /workspace/models/Inkling-2-Mini-ingine
+    args:
+      - [--host, 127.0.0.1]
+      - [--port, 1234]
+      - [--max-ctx, 262144]
+      - --dense-fp8
+      - --kv-fp8
+      - --spec
+      - [--spec-threshold, 0.8]
+
+  # mari hotkey N (uppercase) — Qwen4-35B-A3B NVFP4 on SGLang with DFlash2
+  # (RTX 5090, cc=1 ~512 tok/s, day-0 Qwen4 build).
+  # Day-0 support: sglang PR #55182 (b69214f35e86050e9e7663fefb0836c2b630b323),
+  # installed from a git worktree venv at /workspace/models/runtime/sglang/.venv.
+  # PLE table (FP8) offloaded to host RAM, experts on GPU.
+  # Memory envelope (measured 2026-12-04): weights 23.37 + draft 1.28 = 24.65 GB,
+  # leaving ~4.2 GB for KV + GDN/mamba state + graphs. The §2.6 recipe values
+  # (0.90 / 32768 tokens / 16 reqs / radix on) do NOT boot here: the mamba joint
+  # solve yields K=3 slots at 5 slots/req (extra_buffer) -> 0 reqs -> rank-0
+  # death. So this follows the cookbook's own MTP-variant envelope for the 5090
+  # (0.93 / no-radix / 16384 tokens / 4 reqs), keeping DFlash2. 2026-12-04 08:25:
+  # it bound :1234 then OOMed in the first GDN prefill workspace (39 MB free) ->
+  # chunked-prefill 1024, 2 reqs (+matching decode graph cap), draft KV fp8,
+  # mem-fraction 0.94. cc=1 decode (the 512 tok/s claim) needs only 1 req.
+  # If it boots with
+  # headroom, walk back up: radix on, then 32768 tokens (context_window follows
+  # max-total-tokens; both synced to consumers on launch).
+  # The shim (sglang-serve.py) drops --model-id and maps it to
+  # --served-model-name so the :1234 `default` contract holds.
+  qwen4-35b-a3b-nvfp4-dflash2:
+    server_bin: /workspace/models/runtime/sglang/.venv/bin/sglang-serve
+    server_process: sglang-serve
+    context_window: 16384
+    artifact: ~/.config/inference/sglang-serve.py
+    args:
+      - [--model-path, /workspace/models/Qwen4-35B-A3B-NVFP4]
+      - --trust-remote-code
+      - [--tp-size, 1]
+      - [--qsa-indexer-dtype, fp8_e4m3]
+      - [--linear-attn-prefill-backend, flashinfer]
+      - [--linear-attn-decode-backend, flashinfer]
+      - [--mamba-ssm-dtype, bfloat16]
+      - --ple-offload-embedding
+      - [--mem-fraction-static, 0.94]
+      - [--max-total-tokens, 16384]
+      - --disable-radix-cache
+      - [--max-running-requests, 2]
+      - [--cuda-graph-max-bs-decode, 2]
+      - [--chunked-prefill-size, 1024]
+      - [--cuda-graph-backend-prefill, disabled]
+      - [--speculative-algorithm, DFLASH]
+      - [--speculative-draft-model-path, /workspace/models/Qwen4-35B-A3B-Dflash2]
+      - [--speculative-dflash-block-size, 8]
+      - [--speculative-draft-kv-cache-dtype, fp8_e4m3]
+      - --speculative-use-block-verification
+      - [--reasoning-parser, qwen4]
+      - [--tool-call-parser, qwen4]
+      - [--host, 127.0.0.1]
+      - [--port, 1234]
+
   # mari hotkey d — DaisyRose-27B on official TensorFold 1.2.9
   # (validated 2026-11-19). This is the configuration that actually works on
   # this box:
@@ -728,6 +807,26 @@ models:
       # against the 262144 window, and a 400 mid-run kills the agent turn.
       - --fit-max-tokens
 
+  # mari hotkey N — Qwen4-35B-A3B on Strata (PR #7774 q4_lite build,
+  # engine + tools at /workspace/models/runtimes/strata, artifacts in
+  # .../strata-work). Unsloth UD-Q4_K_M, 262144 context, int8 KV with 4096
+  # resident (rest streams from RAM), MTP drafter (--spec 2 --spec-min-p 0.5),
+  # PLE table pinned in RAM (~10.7 GB). Validated recipe: docs/QWEN4_35B_AGENT_GUIDE.md
+  # (PR #7802; 143 tok/s on a 3090). Needs the :1234 slot free (~25 GB VRAM).
+  # server_bin is the OLD tree's venv python (same requirements.txt); the
+  # artifact shim (strata-q4-serve.py) puts the NEW tree on sys.path because
+  # only the PR tree's server.py knows the qwen4 tokenizer rule.
+  qwen4-35b-a3b-strata:
+    server_bin: /workspace/tmp/strata/terminal/.venv/bin/strata-serve
+    server_process: strata-serve
+    context_window: 262144
+    artifact: ~/.config/inference/strata-q4-serve.py
+    args:
+      - [--config, /workspace/models/runtimes/strata-work/strata-qwen4-35b.json]
+      - [--host, 127.0.0.1]
+      - [--port, 1234]
+      - --fit-max-tokens
+
   # The best-quality size (ISTA-DASLab say IQ3_S matches the full BF16 model on
   # the published tests), and the slowest. No hotkey: at ~58 GB it only fits
   # this 62 GB box with the browser, VS Code and the voice stack all stopped
@@ -886,7 +985,7 @@ models:
       - [--draft-tokens, 7]
       - --rope-yarn
 
-last_profile: ternary-bonsai-2.5-q2-mtp
+last_profile: qwen4-35b-a3b-strata
 last_systemone: h2o-lightning-4b
 last_ocr: paddleocr
 last_vision: liquid-450m
