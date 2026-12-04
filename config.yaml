@@ -807,24 +807,31 @@ models:
       # against the 262144 window, and a 400 mid-run kills the agent turn.
       - --fit-max-tokens
 
-  # mari hotkey N — Qwen4-35B-A3B on Strata (PR #7774 q4_lite build,
-  # engine + tools at /workspace/models/runtimes/strata, artifacts in
-  # .../strata-work). Unsloth UD-Q4_K_M, 1048576 context (native max; 512K and 1M both
-  # verified 2026-12-04, 10240 slots held throughout),
-  # expert cache still 10240 slots, ~5 GB VRAM free), int8 KV with 4096
-  # resident (rest streams from RAM), MTP drafter (--spec 2 --spec-min-p 0.5),
-  # PLE table pinned in RAM (~10.7 GB). Validated recipe: docs/QWEN4_35B_AGENT_GUIDE.md
-  # (PR #7802; 143 tok/s on a 3090). Needs the :1234 slot free (~25 GB VRAM).
-  # server_bin is the OLD tree's venv python (same requirements.txt); the
-  # artifact shim (strata-q4-serve.py) puts the NEW tree on sys.path because
-  # only the PR tree's server.py knows the qwen4 tokenizer rule.
+  # mari hotkey N — Qwen4-35B-A3B on OFFICIAL Strata 0.2.26 (was: PR #7774 tip
+  # + merged #7797 DFlash2, both superseded upstream). Engine: prebuilt
+  # strata-q4-lite 0.1.74 cuda13 (SHA-verified 5247…f609, archs 75/86/89/120,
+  # min driver 580.65; ours 615.78) at strata-work/install-0.1.74/strata.
+  # Tree: worktree /workspace/models/runtimes/strata-0.2.26 on branch
+  # upstream-0.2.26 (tag v0.2.26); server.py natively knows qwen4, so the shim
+  # is the standard shape (strata-0226-serve.py, TERMINAL_ROOT = worktree).
+  # server_bin stays the old tree's venv python (0.2.26 server.py imports OK
+  # on it; requirements delta is zstandard-only, serve path doesn't need it).
+  # Artifacts REUSED from the PR build (pack-trunk40, expert-profile.bin,
+  # mtp/rt, tokenizer, vision): same packer lineage, but compat with the 0.1.74
+  # engine is UNVERIFIED — first launch must re-run the §1.8 gates (10240 pairs
+  # / draft layer / live reply / tok/s) before trusting it.
+  # ROLLBACK (one line each): artifact back to strata-q4-serve.py + config back
+  # to strata-qwen4-35b.json relaunches the PR-built engine. Our merge work is
+  # safe on fork branch qwen4-dflash2-merge (pushed github.com/mikesmullin/Strata).
+  # Same envelope as before: UD-Q4_K_M, 1048576 ctx, int8 KV (4096 resident),
+  # MTP --spec 2 --spec-min-p 0.5, PLE in RAM. Needs :1234 free (~25 GB VRAM).
   qwen4-35b-a3b-strata:
     server_bin: /workspace/tmp/strata/terminal/.venv/bin/strata-serve
     server_process: strata-serve
     context_window: 1048576
-    artifact: ~/.config/inference/strata-q4-serve.py
+    artifact: ~/.config/inference/strata-0226-serve.py
     args:
-      - [--config, /workspace/models/runtimes/strata-work/strata-qwen4-35b.json]
+      - [--config, /workspace/models/runtimes/strata-work/strata-qwen4-35b-0226.json]
       - [--host, 127.0.0.1]
       - [--port, 1234]
       - --fit-max-tokens
