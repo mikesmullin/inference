@@ -28,7 +28,7 @@ export function processSlot(comm,argv){
   if(argv.some(a=>a==='h2o_lightning_shim'||a.split('/').pop()==='h2o_lightning_shim.py'))return 'systemone';
   // tf-serve is bin/tf-serve, a symlink to tensorfold-native, so comm is the
   // symlink's name rather than the comm-truncated "tensorfold-nati".
-  if(!['llama-server','ninfer-serve','strata-serve','tf-serve','tf-serve-129','fireworks-serve','sglang-serve'].includes(comm))return null;
+  if(!['llama-server','ninfer-serve','strata-serve','tf-serve','tf-serve-129','fireworks-serve','sglang-serve','qwengine-serve'].includes(comm))return null;
   // No cmdline (zombie / already reaped) — cannot classify, never treat as ours.
   // A defunct `llama-server` child of `voice serve --http` shows up here via
   // pgrep; it cannot be killed and would wedge `kill` in its wait + SIGKILL loop.

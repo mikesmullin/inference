@@ -380,6 +380,37 @@ models:
       - [--host, 127.0.0.1]
       - [--port, 1234]
 
+  # mari hotkey m — Qwen4-35B-A3B NVFP4 (Integral-Inference Hessian-calibrated,
+  # NON-abliterated) on qwengine with the checkpoint's own bundled DFlash2 draft.
+  # qwengine: satellitedown's C++20/CUDA engine, security-audited 2026-12-05
+  # (commit 29f025d; vendored deps byte-identical to upstream; no outbound
+  # network, no exec/system, no file writes in engine code). Built repo-local
+  # at /workspace/models/runtimes/qwengine (build/) against the system
+  # toolchain (cmake 4.4.5, ninja 1.13.2, CUDA 13.4.92 at /opt/cuda — the
+  # manifest's pinned versions); loads HF safetensors directly, no repack.
+  # Model: /workspace/models/Qwen4-35B-A3B-NVFP4-integral-inference
+  # (rev 763c554c); dflash2/ inside it is the matching 5-layer DFlash2 drafter.
+  # README outcome to reproduce: 1,144.6 tok/s coding-turn1 greedy @ --spec auto
+  # (k8v8 KV, fp8-row dense, prefill-chunk 4096); 23.85 GiB VRAM at 256K ctx,
+  # ~4 s cold load. Verify with the repo's own harness:
+  #   qwengine-bench --model-dir <dir> --dflash-dir <dir>/dflash2 --coding-chat -r 3 --spec auto
+  # (standalone — it loads the engine itself, so it needs the ~24 GiB free too).
+  qwen4-35b-a3b-nvfp4-qwengine:
+    server_bin: ~/.config/inference/bin/qwengine-serve
+    server_process: qwengine-serve
+    context_window: 262144
+    artifact: /workspace/models/Qwen4-35B-A3B-NVFP4-integral-inference
+    args:
+      - [--host, 127.0.0.1]
+      - [--port, 1234]
+      - [--ctx, 262144]
+      - [--prefill-chunk, 4096]
+      - [--kv, k8v8]
+      - [--dense, fp8]
+      - [--spec, auto]
+      - [--dflash-dir, /workspace/models/Qwen4-35B-A3B-NVFP4-integral-inference/dflash2]
+      - [--default-max-tokens, 32768]
+
   # mari hotkey d — DaisyRose-27B on official TensorFold 1.2.9
   # (validated 2026-11-19). This is the configuration that actually works on
   # this box:
@@ -994,7 +1025,7 @@ models:
       - [--draft-tokens, 7]
       - --rope-yarn
 
-last_profile: qwen4-35b-a3b-strata
+last_profile: qwen4-35b-a3b-nvfp4-qwengine
 last_systemone: h2o-lightning-4b
 last_ocr: paddleocr
 last_vision: liquid-450m

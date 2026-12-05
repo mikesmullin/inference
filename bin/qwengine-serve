@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Adapter so inference.mjs can launch qwengine-serve (cf. ingine-serve).
+#
+# inference.mjs builds non-llama backends as:
+#   <server_bin> <artifact> --model-id <alias> [args...]
+# qwengine-serve instead wants --model-dir <dir> plus the same OpenAI-server
+# flags, so this maps the positional artifact to --model-dir and forwards
+# --model-id plus the profile args unchanged (later flags win).
+# exec keeps the process named qwengine-serve for pgrep/kill (comm = binary
+# name, 14 chars, no truncation).
+set -euo pipefail
+SERVER=/workspace/models/runtimes/qwengine/build/apps/qwengine-serve
+ARTIFACT="$1"; shift
+exec "$SERVER" --model-dir "$ARTIFACT" "$@"

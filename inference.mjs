@@ -143,7 +143,7 @@ function pidsOfServer(slot) {
   // presence-voice's :8081 sidecar is filtered out (see isPresenceVoiceProcess).
   const candidates=new Set();
   for(const args of [
-    ["-x","(llama-server|ninfer-serve|strata-serve|h2o-serve|vllm|laya-serve|paddle-ocr|tf-serve|tf-serve-129|fireworks-serve|sglang-serve)"],
+    ["-x","(llama-server|ninfer-serve|strata-serve|h2o-serve|vllm|laya-serve|paddle-ocr|tf-serve|tf-serve-129|fireworks-serve|sglang-serve|qwengine-serve)"],
     ["-f","h2o_lightning_shim"],
   ]) {
     const r=spawnSync("pgrep",args,{encoding:"utf8"});
